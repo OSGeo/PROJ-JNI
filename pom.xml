@@ -76,6 +76,13 @@
         <role>Java developer</role>
       </roles>
     </contributor>
+    <contributor>
+      <name>Wouter</name>
+      <email>wouter.visscher@gmail.com</email>
+      <roles>
+        <role>Java developer</role>
+      </roles>
+    </contributor>
   </contributors>
 
   <dependencies>
