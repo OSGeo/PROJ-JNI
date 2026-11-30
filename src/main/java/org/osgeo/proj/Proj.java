@@ -426,6 +426,8 @@ public final class Proj {
      * @param  crs  the coordinate reference system for which to adjust axis order.
      * @return a coordinate reference system with axis order convenient for visualization.
      * @throws UnsupportedOperationException if PROJ-JNI has been compiled with a PROJ version older than 8.1.
+     *
+     * @since 2.1
      */
     public static CoordinateReferenceSystem normalizeForVisualization(final CoordinateReferenceSystem crs) {
         Objects.requireNonNull(crs);

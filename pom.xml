@@ -68,6 +68,15 @@
       <timezone>+1</timezone>
     </developer>
   </developers>
+  <contributors>
+    <contributor>
+      <name>Pascal Zahnen</name>
+      <email>pascal.zahnen@gmx.de</email>
+      <roles>
+        <role>Java developer</role>
+      </roles>
+    </contributor>
+  </contributors>
 
   <dependencies>
     <dependency>
