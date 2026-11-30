@@ -19,7 +19,9 @@ jobs:
         java-version: '17'
         distribution: 'temurin'
     - name: Install PROJ
-      run: sudo apt-get install proj-bin libproj-dev
+      run: |
+        sudo apt-get update
+        sudo apt-get install proj-bin libproj-dev
     - name: Show PROJ version
       run: proj
     - name: Build with Maven
