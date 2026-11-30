@@ -22,9 +22,10 @@
  */
 package org.osgeo.proj;
 
+import java.util.Arrays;
 import java.util.List;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.opengis.util.FactoryException;
 import org.opengis.referencing.IdentifiedObject;
@@ -50,7 +51,7 @@ import org.opengis.referencing.operation.CoordinateOperation;
  * then each thread should have its own instance, or synchronization shall be done by the user.</p>
  *
  * @author  Martin Desruisseaux (Geomatys)
- * @version 2.0
+ * @version 2.1
  * @since   1.0
  */
 public class ReferencingFormat {
@@ -78,8 +79,15 @@ public class ReferencingFormat {
 
     /**
      * The warnings that occurred during parsing, or an empty list if none.
+     * For each warning, the associated Boolean value is {@code TRUE} if the
+     * warning is categorized by PROJ as a grammar error.
      */
-    private final List<String> warnings;
+    private final Map<String, Boolean> warnings;
+
+    /**
+     * Whether the parsing should be lenient to grammar error.
+     */
+    private boolean isLenient;
 
     /**
      * Creates a new formatter initialized to default configuration.
@@ -90,7 +98,7 @@ public class ReferencingFormat {
         convention  = Convention.WKT;
         multiline   = true;
         indentation = 4;
-        warnings    = new ArrayList<>();
+        warnings    = new LinkedHashMap<>();
     }
 
     /**
@@ -181,6 +189,35 @@ public class ReferencingFormat {
     }
 
     /**
+     * Returns whether the parser should be lenient with respect to grammar errors.
+     * If {@code false} (the default), {@link #parse(String)} will throw an {@link UnparsableObjectException} if a
+     * grammar error occurred during parsing. If {@code true}, the parsing may succeed despite the grammar error.
+     * In both case, the grammar errors can be obtained by a call to {@link #getWarnings(boolean)}.
+     *
+     * <p>This flag has no effect if PROJ-JNI has been compiled with a PROJ version older than 9.5,
+     * because those PROJ versions report grammar errors as ordinary warnings.</p>
+     *
+     * @return whether the parser should be lenient with respect to grammar errors.
+     *
+     * @since 2.1
+     */
+    public boolean isLenient() {
+        return isLenient;
+    }
+
+    /**
+     * Sets whether the parser should be lenient with respect to grammar errors.
+     * The default value is {@code false}, which means that by default parsing is strict.
+     *
+     * @param  isLenient  whether the parser should be lenient with respect to grammar errors.
+     *
+     * @since 2.1
+     */
+    public void setLenient(boolean isLenient) {
+        this.isLenient = isLenient;
+    }
+
+    /**
      * Formats the given object. It must be a PROJ implementation.
      *
      * @param  object  the PROJ object to format.
@@ -220,11 +257,21 @@ public class ReferencingFormat {
     public Object parse(final String text) throws UnparsableObjectException {
         warnings.clear();
         Objects.requireNonNull(text);
+        final Object result;
         try (Context c = Context.acquire()) {
-            return parse(text, c, convention.ordinal(), strict);
+            result = parse(text, c, convention.ordinal(), strict);
         } catch (FactoryException e) {
             throw new UnparsableObjectException("Can not parse WKT.", e);
         }
+        if (!isLenient && warnings.containsValue(Boolean.TRUE)) {
+            final long count = warnings.values().stream().filter(Boolean::booleanValue).count();
+            final var message = new StringBuilder("The WKT contains ").append(count).append(" grammar error");
+            if (count > 1) message.append('s');
+            message.append(". The first one is:").append(System.lineSeparator()).append(
+                    warnings.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey).findFirst().orElseThrow());
+            throw new UnparsableObjectException(message.toString());
+        }
+        return result;
     }
 
     /**
@@ -244,21 +291,43 @@ public class ReferencingFormat {
      * method signature shall not be modified unless the native code is updated accordingly.
      *
      * @param  message  the warning message to add.
+     * @param  grammar  whether the message is a grammar error.
      */
-    private void addWarning(final String message) {
-        warnings.add(message);
+    @SuppressWarnings("unused")
+    private void addWarning(final String message, final boolean grammar) {
+        warnings.merge(message, grammar, Boolean::logicalOr);
     }
 
     /**
-     * Returns the warnings emitted during the last parsing operation.
-     * If no warning occurred, then this method returns an empty list.
+     * Returns all warnings emitted during the last parsing operation.
+     * The list contains both ordinary warnings and grammar errors.
+     * If none of them occurred, then this method returns an empty list.
      *
-     * @return the warnings that occurred during the last parsing operation.
+     * @return the warnings <em>and</em> grammar errors that occurred during the last parsing operation.
      */
     public List<String> getWarnings() {
-        return Collections.unmodifiableList(warnings);
+        return Arrays.asList(warnings.keySet().toArray(String[]::new));
     }
 
+    /**
+     * Returns the warnings or the grammar errors emitted during the last parsing operation.
+     * Contrary to {@link #getWarnings()}, this method returns the warnings <em>or</em> the
+     * grammar errors but not both.
+     *
+     * <p>If PROJ-JNI has been compiled with a PROJ version older than 9.5, then grammar errors
+     * are reported as ordinary warnings and {@code getWarnings(true)} returns an empty list.</p>
+     *
+     * @param  grammar  {@code true} for grammar errors, or {@code false} for other kinds of warnings.
+     * @return the warnings <em>or</em> grammar errors that occurred during the last parsing operation.
+     *
+     * @since 2.1
+     */
+    public List<String> getWarnings(final boolean grammar) {
+        return Arrays.asList(warnings.entrySet().stream()
+                .filter((entry) -> entry.getValue() == grammar)
+                .map(Map.Entry::getKey)
+                .toArray(String[]::new));
+    }
 
 
     /**

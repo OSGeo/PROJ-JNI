@@ -1720,16 +1720,17 @@ JNIEXPORT jstring JNICALL Java_org_osgeo_proj_SharedPointer_format
  * @param  env       The JNI environment.
  * @param  format    The `ReferencingFormat` instance used for formatting.
  * @param  warnings  The warnings, or an empty list if none.
+ * @param  grammar   Whether the warnings are categorized as grammar errors.
  */
-void send_warnings(JNIEnv *env, jobject format, const std::vector<std::string>& warnings) {
+void send_warnings(JNIEnv *env, jobject format, const std::vector<std::string>& warnings, jboolean grammar = JNI_FALSE) {
     int n = warnings.size();
     if (n) {
-        jmethodID addWarning = env->GetMethodID(env->GetObjectClass(format), "addWarning", "(Ljava/lang/String;)V");
+        jmethodID addWarning = env->GetMethodID(env->GetObjectClass(format), "addWarning", "(Ljava/lang/String;Z)V");
         if (addWarning) {
             for (int i=0; i<n; i++) {
                 jstring message = env->NewStringUTF(warnings[i].c_str());
                 if (!message) break;
-                env->CallVoidMethod(format, addWarning, message);
+                env->CallVoidMethod(format, addWarning, message, grammar);
                 if (env->ExceptionCheck()) break;                       // Exception will be thrown in Java code.
             }
         }
@@ -1772,6 +1773,13 @@ JNIEXPORT jobject JNICALL Java_org_osgeo_proj_ReferencingFormat_parse
                     text_utf = nullptr;
                     const std::list<std::string>& warnings = parser.warningList();
                     send_warnings(env, format, std::vector<std::string>(warnings.begin(), warnings.end()));
+#if PROJ_VERSION_MAJOR > 9 || (PROJ_VERSION_MAJOR == 9 && PROJ_VERSION_MINOR >= 5)
+                    const std::list<std::string>& grammarErrors = parser.grammarErrorList();
+                    send_warnings(env, format, std::vector<std::string>(grammarErrors.begin(), grammarErrors.end()), JNI_TRUE);
+#else
+                    // WKTParser::grammarErrorList() does not exist before PROJ 9.5.
+                    // Those older versions report grammar errors as ordinary warnings.
+#endif
                 }
                 break;
             }
